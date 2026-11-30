@@ -29,7 +29,9 @@ function render() {
   const expiry = new Date(EBCloud.access.expires).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
   const status = paid ? 'Paid workspace' : active ? 'Trial ends ' + expiry : 'Your trial ended ' + expiry + '. Your books are available to view.';
   const activate = paid ? '' : ' <button class="btn s" onclick="requestActivation(this)">Request M500 activation</button>';
-  root.innerHTML = '<aside class="access-bar no">'+E(status)+activate+' <button class="btn s" onclick="EBCloud.signOut()">Sign out</button></aside>' +
+  const reference = localStorage.getItem('ebuks:activation:'+EBCloud.access.id);
+  const payment = reference && !paid ? paymentReference(reference) : activate;
+  root.innerHTML = '<aside class="access-bar no"><span>'+E(status)+'</span><details class="workspace-account"><summary>Account</summary><div class="account-panel">'+payment+' <button class="btn s" onclick="EBCloud.signOut()">Sign out</button></div></details></aside>' +
     (active ? ed ? editor() : vw && T[r] ? viewer() : r==='settings' ? settings() : r==='clients' ? clientsPg() :
       r==='products' ? productsPg() : r==='scan' ? scanPg() : T[r] ? book(r) : home() : archivePage());
   if (active && ed) its();
@@ -51,13 +53,14 @@ async function requestActivation(button) {
   button.disabled=true;
   try {
     const ticket=await EBCloud.requestActivation();
-    const subject='eBuks M500 activation '+ticket;
-    const link=document.createElement('a');
-    link.href='mailto:support@ebuks.co.ls?subject='+encodeURIComponent(subject);
-    link.textContent='Email support with your payment request';
-    const note=document.createElement('span');
-    note.textContent='Request recorded. Reference '+ticket+'. ';
-    note.append(link);
-    button.replaceWith(note);
+    if (!button.isConnected) return;
+    localStorage.setItem('ebuks:activation:'+EBCloud.access.id,ticket);
+    button.insertAdjacentHTML('afterend',paymentReference(ticket));
+    button.remove();
   } catch(error) {button.disabled=false;alert(error.message);}
+}
+
+function paymentReference(ticket) {
+  const subject = encodeURIComponent('eBuks M500 activation '+ticket);
+  return `<div class="payment-reference" role="status"><strong>Activation requested</strong><small>Reference: ${E(ticket)}</small><a href="mailto:support@ebuks.co.ls?subject=${subject}">Email support</a></div>`;
 }

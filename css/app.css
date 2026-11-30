@@ -87,3 +87,31 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:30px 16px}.strip
 
 .access-bar {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.8rem;padding:.65rem 1rem;background:#e3f3f0;color:#10484c;font-size:.9rem}
 .access-bar a {color:inherit;font-weight:700}
+
+.hero {margin:0;padding:24px 16px}
+.workspace-intro {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.workspace-intro>div {min-width:0;overflow-wrap:anywhere}
+.workspace-intro p {margin:0 0 4px}
+.workspace-intro h1 {margin:0}
+.workspace-intro .btn {white-space:nowrap;text-decoration:none}
+.workspace-banner {margin-top:20px}
+.workspace-nav {overflow:visible;justify-content:space-between}
+.workspace-nav img {width:90px;display:block}
+#workspace-links {display:flex;flex-wrap:wrap;align-items:center}
+.workspace-menu {display:none}
+.access-bar {justify-content:space-between;position:relative;z-index:8;padding:6px max(16px,calc((100% - 1080px)/2));font-size:13px}
+.workspace-account summary {cursor:pointer;font-weight:600;padding:6px}
+.account-panel {position:absolute;right:12px;top:100%;width:min(280px,calc(100% - 24px));display:grid;gap:12px;padding:16px;border:1px solid var(--bd);border-radius:12px;background:white;box-shadow:0 8px 28px #10202c22}
+.payment-reference {display:grid;gap:6px;overflow-wrap:anywhere}
+@media screen and (max-width:1000px) {
+  .workspace-menu {display:block}
+  #workspace-links {display:none}
+  .workspace-menu[aria-expanded=true]+#workspace-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:absolute;top:100%;left:0;right:0;padding:12px;background:white;border-bottom:1px solid var(--bd);box-shadow:0 8px 16px #10202c15;max-height:65vh;overflow:auto}
+  #workspace-links a {padding:10px;white-space:normal}
+}
+@media screen and (max-width:600px) {
+  .hero {padding:18px 16px}
+  .shelf {grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+  .shelf .spine {min-width:0;min-height:110px;border-top:3px solid var(--c);padding:12px;overflow-wrap:anywhere}
+  .shelf h3 {font-size:16px}
+}
