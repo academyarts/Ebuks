@@ -1,3 +1,63 @@
-/* app.js — public landing for visitors; workspace after authentication. */
-function render(){const r=R();if(!window.EBCloud||!EBCloud.isAuthenticated){$('#app').innerHTML=publicHome();initSlider();return;}$('#app').innerHTML=ed?editor():vw&&T[r]?viewer():r=='settings'?settings():r=='clients'?clientsPg():r=='products'?productsPg():r=='scan'?scanPg():T[r]?book(r):home();if(ed)its();fillImgs();initSlider();scrollTo(0,0)}
-addEventListener('hashchange',()=>{ed=null;vw=null;cf=null;cv=null;pf=null;imp=null;pasteOpen=false;rc=null;bigId=null;render()});render();initStorage();if(window.EBCloud&&EBCloud.ready())EBCloud.bootstrap().then(()=>render()).catch(()=>{});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+/* Public storefront, signed-in books and expired workspace archive. */
+function archivePage() {
+  let content = '';
+  if (vw && S.docs[vw.t]?.[vw.i]) {
+    content = '<button class="btn no" onclick="vw=null;render()">All books</button>' + paper(vw.t,S.docs[vw.t][vw.i]);
+  } else {
+    content = Object.entries(T).map(([type,book]) => {
+      const rows = S.docs[type].map((doc,index) =>
+        `<button class="btn" onclick="view('${type}',${index})">${E(doc.no)} · ${E(doc.client)} · ${M(calc(doc).t)}</button>`).join(' ');
+      return `<section class="card"><h2>${book.s}</h2>${rows || 'No documents yet.'}</section>`;
+    }).join('');
+  }
+  return '<main><h1>Your books</h1>' + content + '</main>';
+}
+function render() {
+  const root = $('#app'), r = R();
+  if (!EBCloud.signedIn) {
+    root.innerHTML = publicHome();
+    initSlider();
+    return;
+  }
+  if (!EBCloud.access) {
+    root.innerHTML = '<main class="card"><h1>Opening your workspace</h1><p role="status">' +
+      E(EBCloud.error || 'Checking your account…') +
+      '</p><button class="btn" onclick="location.reload()">Retry</button> <button class="btn" onclick="EBCloud.signOut()">Sign out</button></main>';
+    return;
+  }
+  const active = EBCloud.writable, paid = EBCloud.access.paid;
+  const expiry = new Date(EBCloud.access.expires).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+  const status = paid ? 'Paid workspace' : active ? 'Trial ends ' + expiry : 'Your trial ended ' + expiry + '. Your books are available to view.';
+  const activate = paid ? '' : ' <button class="btn s" onclick="requestActivation(this)">Request M500 activation</button>';
+  root.innerHTML = '<aside class="access-bar no">'+E(status)+activate+' <button class="btn s" onclick="EBCloud.signOut()">Sign out</button></aside>' +
+    (active ? ed ? editor() : vw && T[r] ? viewer() : r==='settings' ? settings() : r==='clients' ? clientsPg() :
+      r==='products' ? productsPg() : r==='scan' ? scanPg() : T[r] ? book(r) : home() : archivePage());
+  if (active && ed) its();
+  fillImgs(); initSlider();
+}
+async function syncCloudNow() {
+  try { await EBCloud.sync(); render(); alert('Workspace synced.'); }
+  catch (error) { alert(error.message); }
+}
+addEventListener('hashchange',()=>{
+  ed=vw=cf=cv=pf=imp=rc=bigId=null; pasteOpen=false; render();
+});
+render();
+if (EBCloud.ready()) EBCloud.bootstrap().catch(error=>console.error(error.message));
+if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+
+async function requestActivation(button) {
+  button.disabled=true;
+  try {
+    const ticket=await EBCloud.requestActivation();
+    const subject='eBuks M500 activation '+ticket;
+    const link=document.createElement('a');
+    link.href='mailto:support@ebuks.co.ls?subject='+encodeURIComponent(subject);
+    link.textContent='Email support with your payment request';
+    const note=document.createElement('span');
+    note.textContent='Request recorded. Reference '+ticket+'. ';
+    note.append(link);
+    button.replaceWith(note);
+  } catch(error) {button.disabled=false;alert(error.message);}
+}

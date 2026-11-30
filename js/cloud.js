@@ -1,123 +1,101 @@
-/* cloud.js — E-Buks cloud identity and tenant-scoped sync.
-   Existing local storage remains the offline source of truth. */
+/* Session, server-issued access and versioned workspace snapshots. */
 (() => {
-  const CFG = window.EBUKS_CLOUD_CONFIG || {};
-  let client = null, organizationId = localStorage.getItem('ebuks_org_id') || null, authenticated = false, authReady = false;
-  const ready = () => !!(window.supabase && CFG.url && CFG.publishableKey);
-  const init = () => {
-    if (!ready()) throw new Error('Cloud service is not configured.');
-    if (!client) client = window.supabase.createClient(CFG.url, CFG.publishableKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-    });
-    return client;
-  };
-  async function bootstrap() { const sb=init(); const {data,error}=await sb.auth.getSession(); if(error) throw error; authenticated=!!data.session; authReady=true; sb.auth.onAuthStateChange((_event,session)=>{ authenticated=!!session; authReady=true; if(!authenticated){organizationId=null;localStorage.removeItem('ebuks_org_id');location.hash='#home';} if(typeof render==='function')render(); }); return data.session; }
-  async function currentUser() {
-    const { data, error } = await init().auth.getUser();
-    if (error) throw error;
-    return data.user;
+  const cfg = window.EBUKS_CLOUD_CONFIG;
+  let client, userId, access, error, timer, generation = 0, syncing = false;
+  const ready = () => !!(window.supabase && cfg?.url && cfg.publishableKey);
+  const db = () => client ||= window.supabase.createClient(cfg.url,cfg.publishableKey);
+  const cacheKey = id => 'ebuks:access:' + id;
+  const writable = () => !!access && (access.paid || Date.parse(access.expires) > Date.now());
+  function scheduleExpiry() {
+    clearTimeout(timer);
+    if (!access || access.paid) return;
+    const remaining = Date.parse(access.expires) - Date.now();
+    if (remaining > 0) timer = setTimeout(()=>{ ed=null; render(); },remaining+1);
   }
-  async function signUp(email, password, displayName) {
-    const redirectTo = window.location.origin + '/';
-    const { data, error } = await init().auth.signUp({
-      email, password, options: { data: { display_name: displayName || '' }, emailRedirectTo: redirectTo }
-    });
-    if (error) throw error;
+  async function open(session, token) {
+    if (!session?.user || token !== generation) return;
+    const id = session.user.id;
+    try {
+      const {data,error:requestError} = await db().rpc('ebuks_open_workspace');
+      if (token !== generation) return;
+      if (requestError) throw requestError;
+      selectWorkspace(data.id);
+      const local = localStorage.getItem(KEY);
+      if (!local && data.books) S = mergeData(data.books);
+      if (!local && !data.books) S.set.name = data.name;
+      if (!local) {
+        localStorage.setItem(KEY,JSON.stringify(S));
+        localStorage.setItem(KEY+':base',JSON.stringify(S));
+        localStorage.setItem(KEY+':revision',String(data.revision));
+      } else if (data.books && local === localStorage.getItem(KEY+':base')) {
+        S = mergeData(data.books);
+        localStorage.setItem(KEY,JSON.stringify(S));
+        localStorage.setItem(KEY+':base',JSON.stringify(S));
+        localStorage.setItem(KEY+':revision',String(data.revision));
+      }
+      access = {id:data.id,expires:data.expires,paid:data.paid};
+      localStorage.setItem(cacheKey(id),JSON.stringify(access));
+    } catch (failure) {
+      if (token !== generation) return;
+      const cached = JSON.parse(localStorage.getItem(cacheKey(id)) || 'null');
+      if (cached && !navigator.onLine) {selectWorkspace(cached.id); access=cached;}
+      else error = failure.message || 'Could not load your workspace.';
+    }
+    scheduleExpiry(); render();
+  }
+  function changeSession(session) {
+    const next = session?.user.id || null;
+    if (userId === next) return;
+    userId=next; access=null; error=null; clearTimeout(timer);
+    selectWorkspace(null);
+    const token=++generation;
+    render();
+    if (next) setTimeout(()=>open(session,token),0);
+  }
+  async function bootstrap() {
+    db().auth.onAuthStateChange((_event,session)=>changeSession(session));
+  }
+  async function sync() {
+    if (!access || syncing) throw new Error('Wait for your workspace to finish loading or syncing.');
+    const token=generation, key=KEY, snapshot=JSON.stringify(S);
+    const dirty=snapshot!==localStorage.getItem(key+':base');
+    syncing=true;
+    try {
+      if (dirty && !writable()) throw new Error('Activate your workspace to sync changes.');
+      const request=dirty ? db().rpc('ebuks_save_books',{
+        expected_revision:Number(localStorage.getItem(key+':revision') || 0), new_books:JSON.parse(snapshot)
+      }) : db().rpc('ebuks_open_workspace');
+      const {data,error:requestError}=await request;
+      if (requestError) throw requestError;
+      if (token!==generation) return;
+      const remote=JSON.stringify(mergeData(data.books || JSON.parse(snapshot)));
+      if (snapshot===JSON.stringify(S)) { S=JSON.parse(remote);localStorage.setItem(key,remote); }
+      localStorage.setItem(key+':base',remote);
+      localStorage.setItem(key+':revision',String(data.revision));
+    } finally { syncing=false; }
+  }
+  async function signUp(email,password,displayName,businessName) {
+    const {data,error}=await db().auth.signUp({email,password,options:{
+      data:{display_name:displayName,business_name:businessName}, emailRedirectTo:location.origin+'/'
+    }});
+    if(error) throw error;
     return data;
   }
-  async function signIn(email, password) {
-    const { data, error } = await init().auth.signInWithPassword({ email, password });
-    if (error) throw error;
+  async function signIn(email,password) {
+    const {data,error}=await db().auth.signInWithPassword({email,password});
+    if(error) throw error;
     return data;
   }
   async function signOut() {
-    const { error } = await init().auth.signOut();
-    if (error) throw error;
-    organizationId = null;
-    localStorage.removeItem('ebuks_org_id');
+    const {error}=await db().auth.signOut({scope:'local'});
+    if(error) alert(error.message);
   }
-  async function ensureOrganization(name) {
-    const sb = init(), user = await currentUser();
-    if (!user) throw new Error('Sign in first.');
-    if (organizationId) {
-      const { data, error } = await sb.from('organization_members')
-        .select('organization_id').eq('organization_id', organizationId)
-        .eq('user_id', user.id).maybeSingle();
-      if (error) throw error;
-      if (data) return organizationId;
-      organizationId = null;
-    }
-    const { data: member, error: memberError } = await sb.from('organization_members')
-      .select('organization_id').eq('user_id', user.id).limit(1).maybeSingle();
-    if (memberError) throw memberError;
-    if (member) organizationId = member.organization_id;
-    else {
-      const { data: org, error } = await sb.from('organizations')
-        .insert({ name: (name || 'My Business').trim(), created_by: user.id })
-        .select('id').single();
-      if (error) throw error;
-      organizationId = org.id;
-    }
-    localStorage.setItem('ebuks_org_id', organizationId);
-    return organizationId;
+  async function requestActivation() {
+    const {data,error}=await db().rpc('ebuks_request_activation');
+    if(error) throw error;
+    return data;
   }
-  async function syncSimple(table, items, org) {
-    const sb = init();
-    const outgoing = (items || []).filter(x => x && x.id != null).map(x => ({
-      organization_id: org, local_id: String(x.id), payload: x, version: 1
-    }));
-    if (outgoing.length) {
-      const { error } = await sb.from(table).upsert(outgoing, { onConflict: 'organization_id,local_id' });
-      if (error) throw error;
-    }
-    const { data, error } = await sb.from(table).select('local_id,payload')
-      .eq('organization_id', org).is('deleted_at', null);
-    if (error) throw error;
-    const merged = new Map((items || []).filter(x => x && x.id != null).map(x => [String(x.id), x]));
-    (data || []).forEach(row => { if (row.local_id && row.payload) merged.set(String(row.local_id), row.payload); });
-    return Array.from(merged.values());
-  }
-  async function syncDocuments(docs, org) {
-    const sb = init(), merged = {};
-    for (const type of ['invoice','quotation','receipt','order','delivery']) {
-      const items = (docs && docs[type]) || [];
-      const outgoing = items.filter(x => x && x.id != null).map(x => ({
-        organization_id: org, local_id: String(x.id), document_type: type, payload: x, version: 1
-      }));
-      if (outgoing.length) {
-        const { error } = await sb.from('documents').upsert(outgoing, {
-          onConflict: 'organization_id,local_id'
-        });
-        if (error) throw error;
-      }
-      const { data, error } = await sb.from('documents').select('local_id,payload')
-        .eq('organization_id', org).eq('document_type', type).is('deleted_at', null);
-      if (error) throw error;
-      const map = new Map(items.filter(x => x && x.id != null).map(x => [String(x.id), x]));
-      (data || []).forEach(row => { if (row.local_id && row.payload) map.set(String(row.local_id), row.payload); });
-      merged[type] = Array.from(map.values());
-    }
-    return merged;
-  }
-  async function sync() {
-    const sb = init(), user = await currentUser();
-    if (!user) throw new Error('Sign in to enable cloud sync.');
-    const org = await ensureOrganization((window.S && S.set && S.set.name) || 'My Business');
-    const { error: brandError } = await sb.from('brand_profiles').upsert({
-      organization_id: org, settings: S.set || {}
-    }, { onConflict: 'organization_id' });
-    if (brandError) throw brandError;
-    const docs = await syncDocuments(S.docs || {}, org);
-    const clients = await syncSimple('clients', S.clients, org);
-    const products = await syncSimple('products', S.products, org);
-    const expenses = await syncSimple('expenses', S.expenses, org);
-    S = {...S, docs, clients, products, expenses};
-    if (typeof save === 'function') save();
-    return { organizationId: org, counts: {
-      documents: Object.values(docs).reduce((n, a) => n + a.length, 0),
-      clients: clients.length, products: products.length, expenses: expenses.length
-    }};
-  }
-  window.EBCloud = { ready, init, currentUser, signUp, signIn, signOut, ensureOrganization, sync,
-    get organizationId() { return organizationId; } };
+  window.EBCloud={requestActivation,ready,bootstrap,signUp,signIn,signOut,sync,
+    get signedIn(){return !!userId;},get access(){return access;},
+    get writable(){return writable();},get error(){return error;}};
 })();

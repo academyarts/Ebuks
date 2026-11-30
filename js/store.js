@@ -1,14 +1,19 @@
 /* store.js
    App state and saving. Data is written to localStorage and mirrored to IndexedDB; backup and restore. */
 let S=null,ed=null,vw=null;
-const KEY='ebuks';
+let KEY=null;
 const mergeData=o=>JSON.parse(JSON.stringify({set:{...D.set,...(o.set||{})},docs:{...D.docs,...(o.docs||{})},clients:o.clients||[],products:o.products||[],expenses:o.expenses||[]}));
 S=mergeData({});
-try{const r=localStorage.getItem(KEY);if(r)S=mergeData(JSON.parse(r))}catch(e){}
+function selectWorkspace(id) {
+  KEY = id ? 'ebuks:' + id : null;
+  const raw = KEY && localStorage.getItem(KEY);
+  S = mergeData(raw ? JSON.parse(raw) : {});
+  ed = vw = null;
+}
 let warned=false;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(!warned){warned=true;alert('Storage is full. Download a backup in Settings and remove large images.')}}idbPut(S)};
-const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('ebuks-db',2);r.onupgradeneeded=()=>{const d=r.result;['kv','img'].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-async function idbPut(v){try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(JSON.stringify(v),KEY)}catch(e){}}
+const save=()=>{if(!KEY || !EBCloud.writable){render();return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(!warned){warned=true;alert('Storage is full. Download a backup in Settings and remove large images.')}}idbPut(S)};
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open(KEY || 'ebuks-db',2);r.onupgradeneeded=()=>{const d=r.result;['kv','img'].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function idbPut(v,key=KEY){try{const d=await idb();d.transaction('kv','readwrite').objectStore('kv').put(JSON.stringify(v),key)}catch(e){}}
 async function idbGet(){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(KEY);q.onsuccess=()=>res(q.result?JSON.parse(q.result):null);q.onerror=()=>res(null)})}catch(e){return null}}
 async function initStorage(){
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}

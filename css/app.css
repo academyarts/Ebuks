@@ -84,3 +84,6 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:30px 16px}.strip
 
 /* Keep the public header fixed at the top on desktop and mobile */
 .public-nav{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 1px 5px #10202c0d}
+
+.access-bar {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.8rem;padding:.65rem 1rem;background:#e3f3f0;color:#10484c;font-size:.9rem}
+.access-bar a {color:inherit;font-weight:700}
