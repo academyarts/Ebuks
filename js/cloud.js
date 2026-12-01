@@ -95,7 +95,12 @@
     if(error) throw error;
     return data;
   }
-  window.EBCloud={requestActivation,ready,bootstrap,signUp,signIn,signOut,sync,
+  async function mpesa(action,phone) {
+    const {data,error}=await db().functions.invoke('ebuks-mpesa',{body:{action,phone}});
+    if(error) throw error;
+    return data;
+  }
+  window.EBCloud={mpesa,requestActivation,ready,bootstrap,signUp,signIn,signOut,sync,
     get signedIn(){return !!userId;},get access(){return access;},
     get writable(){return writable();},get error(){return error;}};
 })();
