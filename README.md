@@ -36,7 +36,7 @@ e-buks-app/
 
 ## Run it
 - **Quick test on a computer:** double-click `index.html`. It runs and saves data, but installing and full offline caching need the steps below.
-- **Install on phones and computers:** the app must be served over **HTTPS** (or `http://localhost`). Put the whole folder on any static host: GitHub Pages, Netlify, Cloudflare Pages, or your own web server. No server code is needed.
+- **Install on phones and computers:** the app must be served over **HTTPS** (or `http://localhost`). Put the whole folder on any static host: GitHub Pages, Netlify, Cloudflare Pages, or your own web server. The storefront is static. The workspace uses the configured Supabase project.
   1. Open the hosted address once while online. The app caches itself.
   2. **Android (Chrome):** menu, then *Install app* / *Add to Home screen*.
   3. **iPhone / iPad (Safari):** Share, then *Add to Home Screen*.
@@ -44,7 +44,7 @@ e-buks-app/
 - After the first visit it opens and works with no internet.
 
 ## Where your data lives
-Data is saved on the device you use (browser storage, with a second copy in IndexedDB). It does not sync between devices.
+Data is saved on the device you use (browser storage, with a second copy in IndexedDB). Select Sync to upload changes. Opening the workspace on another device loads the latest synced books and branding. Receipt photographs remain on the device and are included in downloaded backups.
 - Use **Settings, then Download backup** regularly. **Restore from backup** loads it on any device.
 - Clearing browser data or uninstalling the app erases it. Installed apps are far less likely to be cleared than browser tabs.
 
@@ -76,3 +76,6 @@ The default country code is **+266** (change it in Settings). Local numbers such
 - Authentication code: printed under every barcode. Use **Verify a document** on the home page to check it.
 - The built-in PDF is a one-page text PDF with your company details and colours. For an exact copy with the logo or letterhead, use Print, then Save as PDF.
 - Printing and layout are A4.
+
+## Trial and activation
+A confirmed account starts its 24-hour trial on first workspace open. Existing licences keep their issued end dates. After expiry customers can view their saved documents. A customer can request M500 activation from the workspace banner and share the order reference with support. After independently verifying receipt of the full payment, an operator calls `public.ebuks_confirm_activation(order_uuid, payment_reference)` through a trusted backend or the Supabase SQL editor. Refreshing the workspace picks up activation. Set the Supabase Auth Site URL and allowed redirect to the production origin.
